@@ -1,78 +1,60 @@
-# Retail Data Engineering Pipeline
+# Retail Data Engineering Pipeline — Advanced v2 Upgrade
 
 [![Python and PySpark CI](https://github.com/bharadwajchinthala/enterprise-data-engineering-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/bharadwajchinthala/enterprise-data-engineering-pipeline/actions/workflows/ci.yml)
 
-**Python · PySpark · Parquet · Snowflake · dbt Core · SQL · pytest · GitHub Actions**
+**Python 3.11 · Faker · PySpark · Parquet · Snowflake (stage + COPY INTO) · dbt Core · SCD Type 2 · Airflow · GitHub Actions**
 
-A reproducible **batch data engineering portfolio project** that converts synthetic retail transactions into tested daily sales analytics. It demonstrates the movement from raw CSV data through a PySpark Silver layer into Snowflake, followed by dbt SQL modeling and data-quality checks.
-
-> **Project v1.0 — Complete.** Validated locally on a sample of 1,000 synthetic orders. The independent Python/PySpark GitHub Actions workflow also passed. All data is synthetic; this project does not use real customer or employer data.
+> **Validation status:** Version 1.0 was verified end-to-end on **1,000 synthetic records**, 5/5 stages in **25.1s**, 8/8 dbt operations passed, and GitHub Actions passed. The **v2 bulk loader, incremental mart, customer history snapshot, and Airflow DAG are implemented but have NOT yet been tested against the user's live Snowflake account**. **Do not claim "1M rows processed" or a 3-minute runtime until a measured 1M-row run succeeds.**
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  A["Python data generator<br/>1,000 synthetic retail orders"] --> B["Raw CSV<br/>data/orders.csv"]
-  B --> C["PySpark<br/>deduplicate, validate, calculate gross amount"]
-  C --> D["Parquet Silver files<br/>data/silver_orders/"]
-  D --> E["Python Snowflake loader<br/>demo-sized batch upload"]
-  E --> F[("Snowflake<br/>RAW.SILVER_ORDERS")]
-  F --> G["dbt staging view<br/>DBT_DEV.STG_ORDERS"]
-  G --> H[("dbt daily sales table<br/>DBT_DEV.DAILY_SALES")]
-  H --> I["Daily completed orders<br/>and gross revenue"]
-  F -. "source tests" .-> J["dbt data-quality checks"]
-  H -. "model tests" .-> J
-  K["GitHub Actions<br/>Python + PySpark CI tests"] -. "checks code independently" .-> C
+  A["Python generator<br/>orders + Faker customers"] --> B["CSV files"]
+  B --> C["PySpark batch cleaning<br/>deduplication + validation"]
+  C --> D["Partitionable Silver Parquet output"]
+  D --> E["Snowflake internal stage<br/>PUT → COPY INTO"]
+  B --> F["Faker customer profiles"]
+  F --> E
+  E --> G[("Snowflake RAW.SILVER_ORDERS<br/>and RAW.CUSTOMERS")]
+  G --> H["dbt staging views"]
+  H --> I[("Incremental daily_sales mart<br/>MERGE by order_date")]
+  H --> J[("Customer history snapshot<br/>SCD Type 2")]
+  K["Optional Airflow DAG<br/>local stage ordering"] -.-> A
+  L["GitHub Actions<br/>Python/PySpark tests"] -.-> C
 ```
 
-**Data flow:** The actual dbt analytics source is **Snowflake `RAW.SILVER_ORDERS`**, populated from PySpark's cleaned Parquet output. The optional CSV loader into `RAW.RAW_ORDERS` is not part of the analytics path.
+The order flow remains **CSV → PySpark → Parquet → Snowflake stage/COPY INTO → dbt**. A separate synthetic customer profile stream demonstrates Type 2 historical tracking.
 
-## Sample results
+## Engineering capabilities
 
-Verified against the Snowflake models after a successful local pipeline execution:
+| Feature | Implementation |
+|---|---|
+| **Scalable generation** | Deterministic CSV writer supports `--count 1000000` without loading 1M Python dictionaries into memory; Faker creates seeded customer profiles |
+| **Spark transformation** | Data validation, order-ID deduplication, numeric gross amount and Parquet outputs |
+| **Snowflake ingestion** | `PUT` to named internal stages, `COPY INTO` to validated load tables, then replacement of dedicated demo targets |
+| **dbt incremental** | `daily_sales` uses `incremental_strategy='merge'`, `unique_key='order_date'` and a 7-day lookback on repeat runs |
+| **SCD Type 2** | Customer snapshot tracks changes to name, city, or tier via a dbt `check` snapshot |
+| **Orchestration** | Fail-fast CLI runner; optional manually triggered Airflow DAG in `dags/` |
+| **Testing / CI** | pytest, Spark test, dbt source/model tests and independent GitHub Actions unit tests |
 
-| Measure | Result |
-| :-- | --: |
-| Synthetic orders generated / Silver rows | **1,000** |
-| dbt staging rows | **1,000** |
-| Completed orders | **566** |
-| Completed gross revenue | **$412,491.12** |
-| dbt execution | **2 models built; 6 data tests passed** |
-| Full local pipeline | **5 of 5 stages passed in 25.1 seconds** |
-| GitHub Actions | **Python/PySpark CI passed** (first run: 43 seconds) |
+## Previously verified results (v1.0 only)
 
-*Illustrative sales figures come from deterministic synthetic data. Runtime is an observed result, not a performance guarantee or production benchmark.*
+| Metric | Measured result |
+|---|---:|
+| Synthetic orders | 1,000 |
+| Staging rows | 1,000 |
+| Completed orders | 566 |
+| Completed order revenue | $412,491.12 |
+| Original local pipeline | 5/5 stages, 25.1 seconds |
+| Original dbt execution | 2 models + 6 tests, passed |
+| Original GitHub Actions run | Passed |
 
-The daily sales mart calculates completed-order count and revenue **by order date**. Cancelled and returned orders are excluded from completed sales revenue.
+These are **historical v1.0 measurements**, not v2 benchmarks. All transactions are synthetic.
 
-## What this demonstrates
+## Local setup
 
-- **Ingestion:** Generate reproducible CSV transactions with Python.
-- **Transformation:** Use PySpark for duplicate removal, invalid-row filtering, and gross amount calculation.
-- **Storage:** Write cleaned orders as Parquet and load them into an isolated Snowflake Silver table.
-- **Analytics modeling:** Use dbt to build a staging view and a daily sales table.
-- **Quality:** Apply Python/PySpark tests and six Snowflake/dbt data tests.
-- **Automation:** Execute five dependent stages from one local command, failing immediately if a stage fails.
-- **CI:** Run Python and PySpark tests on GitHub Actions for pushes and pull requests without exposing Snowflake credentials.
-
-## Repository guide
-
-| Path | Purpose |
-| :-- | :-- |
-| `src/generate_data.py` | Reproducible retail transaction generation |
-| `src/transform_orders.py` | PySpark cleaning and Parquet creation |
-| `src/load_silver_snowflake.py` | Small-scale Snowflake Silver ingestion |
-| `src/run_pipeline.py` | Local pipeline runner |
-| `dbt/models/staging/` | Source declarations and cleaned staging view |
-| `dbt/models/marts/` | Daily completed-order sales mart and tests |
-| `tests/` | Python and PySpark tests |
-| `.github/workflows/ci.yml` | CI workflow; no live Snowflake credentials |
-
-## Run locally
-
-**Prerequisites:** Python 3.11, Java 17, a Snowflake account with an appropriately sized warehouse and permissions to use the project schemas, and Git.
-
-1. Clone the repository and set up a virtual environment:
+Prerequisites: Python 3.11, Java 17, `dbt-snowflake`, `pytest`, `Faker`, Snowflake access, and correct database/schema privileges.
 
 ```bash
 git clone https://github.com/bharadwajchinthala/enterprise-data-engineering-pipeline.git
@@ -82,57 +64,78 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-2. Initialize the Snowflake database/schema using [`sql/setup.sql`](sql/setup.sql). Configure `~/.dbt/profiles.yml` with a profile named `retail_analytics`, your Snowflake connection, database `RETAIL_PORTFOLIO`, and dbt output schema `DBT_DEV`.
+Use `sql/setup.sql` to create `RETAIL_PORTFOLIO.RAW`; configure `~/.dbt/profiles.yml` under profile `retail_analytics` with target schema `DBT_DEV`. The snapshot additionally needs CREATE SCHEMA privilege for `DBT_SNAPSHOTS`.
 
-3. Copy [`.env.example`](.env.example) to a local `.env` and enter your **own** Snowflake settings. Keep `.env` private. For supported browser sign-in, set `SNOWFLAKE_AUTHENTICATOR=OAUTH_AUTHORIZATION_CODE`.
+Copy `.env.example` to a local ignored `.env`, enter your Snowflake connection properties and never commit it. For browser authentication supported by your Snowflake account: `SNOWFLAKE_AUTHENTICATOR=OAUTH_AUTHORIZATION_CODE`.
 
-4. Run the entire pipeline:
+### Safe validation before attempting one million orders
+
+Run a small batch first with a **full refresh**, because the original `daily_sales` model was created as a nonincremental table and the generator redistributes orders across past dates:
 
 ```bash
 set -a
 source .env
 set +a
-python -m src.run_pipeline
+python -m pip install -r requirements.txt
+python -m src.run_pipeline --count 1000 --full-refresh
 ```
 
-The runner generates 1,000 records by default, runs a generator unit test, transforms orders with PySpark, loads the Snowflake Silver table, and runs `dbt build`. You may be prompted to authenticate with Snowflake through your browser.
+This executes generation, pytest, PySpark, stage/COPY INTO loading, and dbt build including the new snapshot. Confirm the output and Snowflake counts before increasing the batch size.
 
-5. Inspect the results in Snowflake:
-
-```sql
-SELECT COUNT(*) AS SILVER_ORDERS
-FROM RETAIL_PORTFOLIO.RAW.SILVER_ORDERS;
-
-SELECT COUNT(*) AS STAGING_ORDERS
-FROM RETAIL_PORTFOLIO.DBT_DEV.STG_ORDERS;
-
-SELECT SUM(COMPLETED_ORDER_COUNT) AS COMPLETED_ORDERS,
-       SUM(GROSS_REVENUE) AS COMPLETED_REVENUE
-FROM RETAIL_PORTFOLIO.DBT_DEV.DAILY_SALES;
-```
-
-**Run tests without Snowflake:**
+### Scale up after the small run passes
 
 ```bash
-python -m pytest -v tests/
+python -m src.run_pipeline --count 1000000 --full-refresh
 ```
 
-The [GitHub Actions runs](https://github.com/bharadwajchinthala/enterprise-data-engineering-pipeline/actions) show the separate Python/PySpark CI checks.
+The full refresh is important when changing from 1,000 to 1,000,000 generated orders, because the dataset rewrites historical dates. The incremental model's **7-day lookback** is intended for regular append-like time progression; late changes to older dates require a full refresh. The dataset size and runtime must be measured rather than advertised in advance. The larger dataset may consume Snowflake credits and Mac memory/disk.
 
-## Design choices and limitations
+### Demonstrate SCD Type 2 customer history
 
-This is an intentionally small, **local batch demonstration**, not a deployed production platform:
+After a baseline run with `--customer-version 1`, execute a second run with `--customer-version 2` **using the same order count**:
 
-- The Silver loader collects a maximum of 10,000 rows locally and reloads the dedicated `RETAIL_PORTFOLIO.RAW.SILVER_ORDERS` table. Large datasets should use staged bulk loading (`COPY INTO`), incremental ingestion, and transactional safeguards.
-- The pipeline runner is a command-line orchestrator, not a cloud scheduler, Airflow DAG, or unattended production service.
-- GitHub Actions validates Python/PySpark tests and repository files; **it does not connect to Snowflake or execute dbt against a live warehouse**.
-- The generated sample data contains valid orders; filtering logic is exercised separately by automated tests.
-- Next-generation features such as incremental `MERGE`, monitoring, alerting, and cloud scheduling are **future enhancements**, outside the completed v1.0 scope.
+```bash
+python -m src.run_pipeline --count 1000 --customer-version 2
+```
 
-## Security
+The generator deliberately changes the customer tier to `platinum` for every twentieth profile. dbt's `customer_history` snapshot should preserve the earlier versions of changed customers and add the new versions. Run the baseline first; a single snapshot run alone cannot demonstrate historical changes.
 
-All example data is synthetic. Local credentials, environment files and generated records are excluded from Git. Never commit tokens, passwords, private Snowflake configuration or real customer records.
+### Verify in Snowflake
 
----
+```sql
+SELECT COUNT(*) FROM RETAIL_PORTFOLIO.RAW.SILVER_ORDERS;
+SELECT COUNT(*) FROM RETAIL_PORTFOLIO.RAW.CUSTOMERS;
+SELECT COUNT(*) FROM RETAIL_PORTFOLIO.DBT_DEV.DAILY_SALES;
+SELECT COUNT(*) FROM RETAIL_PORTFOLIO.DBT_SNAPSHOTS.CUSTOMER_HISTORY;
+SELECT CUSTOMER_ID, CUSTOMER_TIER, DBT_VALID_FROM, DBT_VALID_TO
+FROM RETAIL_PORTFOLIO.DBT_SNAPSHOTS.CUSTOMER_HISTORY
+WHERE CUSTOMER_ID = 'CUST000020'
+ORDER BY DBT_VALID_FROM;
+```
 
-**Portfolio summary:** Built a reproducible Python/PySpark → Parquet → Snowflake → dbt retail analytics pipeline with six dbt quality tests, a one-command local runner, and independent GitHub Actions Python/PySpark CI. Verified 1,000 sample orders and a completed-sales mart using synthetic data.
+## Optional Airflow DAG
+
+The example in [`dags/retail_batch_pipeline.py`](dags/retail_batch_pipeline.py) runs generation → tests → PySpark → Snowflake bulk loading → dbt. **Airflow is not installed by the base requirements or required for the CLI runner.** Install and configure an Airflow version compatible with Python 3.11 in an isolated environment, mount this project and virtual environment at `RETAIL_PROJECT_ROOT`, and provide credentials securely to the worker. `schedule=None` avoids automatic Snowflake spending; trigger manually when testing.
+
+## Repository files
+
+- [`src/generate_data.py`](src/generate_data.py): million-scale synthetic orders + Faker customer profiles
+- [`src/transform_orders.py`](src/transform_orders.py): Spark transformation to Parquet
+- [`src/load_bulk_snowflake.py`](src/load_bulk_snowflake.py): PUT and COPY INTO ingest
+- [`src/run_pipeline.py`](src/run_pipeline.py): local stage runner with optional `--full-refresh`
+- [`dbt/models/marts/daily_sales.sql`](dbt/models/marts/daily_sales.sql): incremental mart
+- [`dbt/snapshots/customer_history.sql`](dbt/snapshots/customer_history.sql): SCD Type 2 snapshot
+- [`dags/retail_batch_pipeline.py`](dags/retail_batch_pipeline.py): optional Airflow orchestration
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml): credential-free GitHub CI
+
+## Limitations and safety
+
+- The synthetic 1M-order dataset is not a real enterprise workload; scale alone is not evidence of production performance.
+- This demo **replaces** the dedicated Silver and customer current-state tables on each run. It does not implement source CDC, production-safe exactly-once ingestion, or a transactional swap of both tables together.
+- Daily sales uses a trailing 7-day incremental refresh window. Reprocess rewritten historical data with `--full-refresh`.
+- Do not run overlapping pipeline executions, and use a private Snowflake project/database; the bulk loader creates stages and replaces designated demo tables.
+- The optional Airflow DAG is **not validated as a deployed scheduler**.
+- GitHub CI runs Python/PySpark unit tests; **live Snowflake ingestion and dbt validation must be performed manually**.
+- Never commit credentials, personal customer data or Snowflake tokens.
+
+**Status of v2:** implemented in source; awaits small-batch Snowflake verification and subsequent measured large-batch benchmark.
