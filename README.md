@@ -4,7 +4,7 @@
 
 **PySpark · Snowflake · dbt · Faker · pytest · GitHub Actions · Airflow DAG**
 
-Built and benchmarked an end-to-end retail analytics batch pipeline, from synthetic orders to Snowflake models with data-quality checks. The project includes a dbt incremental sales model, SCD Type 2 customer history, CI tests, and an optional Airflow DAG.
+Built and benchmarked an end-to-end retail analytics batch pipeline, from synthetic orders to Snowflake models with data-quality checks. The project includes a dbt incremental sales model, SCD Type 2 customer history, CI tests, and a locally verified Airflow DAG.
 
 ## Architecture
 
@@ -35,6 +35,14 @@ python -m src.run_pipeline --count 1000000 --customer-version 2 --full-refresh
 
 The 55.4-second measurement includes local execution and Snowflake authentication. It is a single measured synthetic workload, not a production SLA. The full-refresh benchmark rebuilt the incremental mart; an incremental changed-sales correctness scenario has not separately been benchmarked.
 
+## Airflow orchestration — Verified local DAG run
+
+A manual Airflow run on **December 2, 2026** completed successfully in **54.25 seconds**, with **5/5 green tasks** and **0 failures**:
+
+`generate_data` → `unit_tests` → `spark_transform` → `snowflake_copy_into` → `dbt_build`.
+
+This is a verified **local Airflow standalone execution**, not a production deployment. The DAG defaults to 1,000 synthetic orders, independently of the prior one-million-order CLI benchmark.
+
 ## SCD Type 2 — Verified change history
 
 A second, independent batch run modified customer tier for 250 of 5,000 Faker-generated customer profiles. The dbt snapshot preserved historical tiers and wrote current versions. For example:
@@ -60,14 +68,14 @@ ORDER BY DBT_VALID_FROM;
 - **Generation and transformation:** Seeded Python/Faker order and customer data; PySpark validation, deduplication, gross amount calculation, Parquet output.
 - **Bulk ingestion:** Snowflake internal stages, `PUT`, and `COPY INTO`, with row-count checks before swapping dedicated project tables.
 - **Analytics:** dbt staging views, `daily_sales` incremental `MERGE` with 7-day lookback, customer SCD Type 2 snapshot, and 10 data tests.
-- **Orchestration:** Verified five-stage local CLI runner; an Airflow DAG is implemented for the same stages but has not yet been executed.
+- **Orchestration:** Verified five-stage CLI runner and an Apache Airflow DAG executed locally with **5/5 successful tasks** in **54.25 seconds** (manual trigger; December 2, 2026).
 - **CI:** Python and PySpark unit tests run in GitHub Actions on push and pull requests. CI deliberately excludes the credentialed Snowflake run.
 
 ## Limitations
 
 - Synthetic data, not a production workload.
 - No source CDC or exactly-once ingestion.
-- Airflow DAG provided for local use; not yet demonstrated running or deployed.
+- Airflow DAG demonstrated locally, not deployed.
 
 ## Run locally
 
