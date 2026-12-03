@@ -56,7 +56,8 @@ def main() -> int:
         ("Snowflake staged bulk ingestion",
          [sys.executable, "-m", "src.load_bulk_snowflake"]),
         ("dbt transformations, incremental models and SCD2 snapshot",
-         ["dbt", "build", "--project-dir", "dbt"] +\n         (["--full-refresh"] if args.full_refresh else [])),
+         ["dbt", "build", "--project-dir", "dbt"] +
+         (["--full-refresh"] if args.full_refresh else [])),
     ]
     start = time.monotonic()
     for name, cmd in stages:
