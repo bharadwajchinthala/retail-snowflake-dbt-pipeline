@@ -138,4 +138,4 @@ The example in [`dags/retail_batch_pipeline.py`](dags/retail_batch_pipeline.py) 
 - GitHub CI runs Python/PySpark unit tests; **live Snowflake ingestion and dbt validation must be performed manually**.
 - Never commit credentials, personal customer data or Snowflake tokens.
 
-**Status of v2:** small-batch Snowflake integration verified (December 2, 2026). Next: verify changed-customer SCD2 history and repeat-run incremental behavior; then attempt and measure a million-row benchmark.
+**Status of v2:** two consecutive small-batch pipeline executions passed (December 2, 2026). Second run: 5/5 stages in 44.9s, 14/14 dbt operations; dbt snapshot identified 250 changed customer profiles. Verified `CUST000020` has preserved historical `bronze` and current `platinum` SCD2 records. The incremental sales model also ran successfully on the second execution (8 rows affected), but changed-sales correctness has not been separately exercised. Million-order benchmark and Airflow execution remain unverified.
