@@ -61,7 +61,6 @@ WHERE CUSTOMER_ID = 'CUST000020'
 ORDER BY DBT_VALID_FROM;
 ```
 
-*An actual Snowflake worksheet screenshot will be added here after capture; the table above records the verified query output. This project does not substitute a mock screenshot for a real query result.*
 
 ## Implementation
 
