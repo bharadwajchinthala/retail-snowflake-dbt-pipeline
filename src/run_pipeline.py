@@ -1,11 +1,11 @@
-"""Run the local synthetic-retail pipeline in dependency order.
+"""Fail-fast local batch runner for the retail portfolio (v2 upgrade).
 
-Usage (from repository root, with the venv active):
-    set -a; source .env; set +a
-    python -m src.run_pipeline
+Run from repository root with activated venv and Snowflake env loaded:
+    python -m src.run_pipeline --count 1000
+    python -m src.run_pipeline --count 1000000 --customer-version 2
 
-This is a repeatable local demo, not a scheduler or production orchestrator.
-The Silver demo loader replaces only RETAIL_PORTFOLIO.RAW.SILVER_ORDERS.
+New SCD2 history is visible after changing customer-version from 1 to 2
+on a separate run. This script does not schedule itself.
 """
 import argparse
 import os
@@ -15,71 +15,58 @@ import subprocess
 import sys
 import time
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def run_step(label: str, command: list[str]) -> None:
-    print(f"\n{'=' * 64}", flush=True)
-    print(f"START: {label}", flush=True)
-    print("Command:", " ".join(command), flush=True)
+    print(f"\n{'=' * 64}\nSTART: {label}", flush=True)
     started = time.monotonic()
-    # check=True stops the pipeline immediately if any stage fails.
     subprocess.run(command, cwd=ROOT, env=os.environ.copy(), check=True)
     print(f"SUCCESS: {label} ({time.monotonic() - started:.1f}s)", flush=True)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run local retail data pipeline")
-    parser.add_argument("--count", type=int, default=1000,
-                        help="Number of synthetic orders (default 1000; max 10000)")
+    parser = argparse.ArgumentParser(description="Retail batch pipeline")
+    parser.add_argument("--count", type=int, default=1000)
+    parser.add_argument("--customer-count", type=int, default=5000)
+    parser.add_argument("--customer-version", type=int, choices=(1, 2), default=1)
     args = parser.parse_args()
-    if not 1 <= args.count <= 10000:
-        parser.error("--count must be between 1 and 10000")
-
-    required = (
-        "SNOWFLAKE_ACCOUNT", "SNOWFLAKE_USER", "SNOWFLAKE_WAREHOUSE",
-        "SNOWFLAKE_DATABASE", "SNOWFLAKE_SCHEMA",
-    )
-    missing = [key for key in required if not os.getenv(key)]
+    if not 1 <= args.count <= 2_000_000:
+        parser.error("--count must be between 1 and 2,000,000")
+    if not 1 <= args.customer_count <= 100_000:
+        parser.error("--customer-count must be between 1 and 100,000")
+    missing = [k for k in ("SNOWFLAKE_ACCOUNT", "SNOWFLAKE_USER", "SNOWFLAKE_WAREHOUSE",
+                           "SNOWFLAKE_DATABASE", "SNOWFLAKE_SCHEMA") if not os.getenv(k)]
     if missing:
-        print("ERROR: Missing Snowflake settings: " + ", ".join(missing), file=sys.stderr)
-        print("From the project folder run: set -a; source .env; set +a", file=sys.stderr)
+        print("Missing Snowflake settings: " + ", ".join(missing), file=sys.stderr)
         return 2
-    if not shutil.which("java"):
-        print("ERROR: Java is missing from PATH (Spark requires Java 17).", file=sys.stderr)
+    if not shutil.which("java") or not shutil.which("dbt"):
+        print("Activate .venv and ensure Java 17 and dbt are available", file=sys.stderr)
         return 2
-    dbt = shutil.which("dbt")
-    if not dbt:
-        print("ERROR: dbt command not found. Activate .venv first.", file=sys.stderr)
-        return 2
-
-    steps = [
-        ("Generate synthetic retail orders",
-         [sys.executable, "-m", "src.generate_data", "--count", str(args.count)]),
-        ("Validate generator with pytest",
-         [sys.executable, "-m", "pytest", "-q", "tests/test_generate_data.py"]),
-        ("Transform CSV into Silver Parquet with PySpark",
+    stages = [
+        ("Generate orders and customer profiles",
+         [sys.executable, "-m", "src.generate_data", "--count", str(args.count),
+          "--customer-count", str(args.customer_count),
+          "--customer-version", str(args.customer_version)]),
+        ("Run unit tests", [sys.executable, "-m", "pytest", "-q", "tests/"]),
+        ("PySpark clean and write Silver Parquet",
          [sys.executable, "-m", "src.transform_orders"]),
-        ("Load cleaned Silver orders to Snowflake",
-         [sys.executable, "-m", "src.load_silver_snowflake"]),
-        ("Build dbt models and run data-quality tests",
-         [dbt, "build", "--project-dir", "dbt"]),
+        ("Snowflake staged bulk ingestion",
+         [sys.executable, "-m", "src.load_bulk_snowflake"]),
+        ("dbt transformations, incremental models and SCD2 snapshot",
+         ["dbt", "build", "--project-dir", "dbt"]),
     ]
-    started = time.monotonic()
-    for label, command in steps:
+    start = time.monotonic()
+    for name, cmd in stages:
         try:
-            run_step(label, command)
+            run_step(name, cmd)
         except subprocess.CalledProcessError as exc:
-            print(f"\nPIPELINE FAILED during '{label}' (exit code {exc.returncode}).",
-                  file=sys.stderr, flush=True)
+            print(f"PIPELINE FAILED: {name} (exit {exc.returncode})", file=sys.stderr)
             return exc.returncode or 1
         except KeyboardInterrupt:
-            print("\nPIPELINE INTERRUPTED by user.", file=sys.stderr, flush=True)
+            print("Pipeline interrupted", file=sys.stderr)
             return 130
-
-    print(f"\nPIPELINE SUCCESS: All {len(steps)} stages passed in "
-          f"{time.monotonic() - started:.1f}s.", flush=True)
+    print(f"PIPELINE SUCCESS: {len(stages)} stages in {time.monotonic()-start:.1f}s", flush=True)
     return 0
 
 
