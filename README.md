@@ -45,12 +45,13 @@ This is a verified **local Airflow standalone execution**, not a production depl
 
 ## SCD Type 2 — Verified change history
 
-A second, independent batch run modified customer tier for 250 of 5,000 Faker-generated customer profiles. The dbt snapshot preserved historical tiers and wrote current versions. For example:
+A repeat batch changed the customer tier for 250 of 5,000 synthetic customer profiles, and the later locally executed Airflow DAG restored the initial customer tier. The dbt snapshot preserved **three versions** for customer `CUST000020`:
 
 | Customer | Tier | Record state |
 |---|---|---|
-| `CUST000020` | `bronze` | Historical; `DBT_VALID_TO` populated |
-| `CUST000020` | `platinum` | Current; `DBT_VALID_TO` is NULL |
+| `CUST000020` | `bronze` | Historical (initial profile) |
+| `CUST000020` | `platinum` | Historical (changed profile) |
+| `CUST000020` | `bronze` | Current; `DBT_VALID_TO` is NULL |
 
 **Query used to verify the snapshot:**
 
