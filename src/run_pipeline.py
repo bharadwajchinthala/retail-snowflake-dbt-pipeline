@@ -30,6 +30,8 @@ def main() -> int:
     parser.add_argument("--count", type=int, default=1000)
     parser.add_argument("--customer-count", type=int, default=5000)
     parser.add_argument("--customer-version", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--full-refresh", action="store_true",
+                        help="Rebuild entire dbt daily_sales model when input history changes")
     args = parser.parse_args()
     if not 1 <= args.count <= 2_000_000:
         parser.error("--count must be between 1 and 2,000,000")
@@ -54,7 +56,7 @@ def main() -> int:
         ("Snowflake staged bulk ingestion",
          [sys.executable, "-m", "src.load_bulk_snowflake"]),
         ("dbt transformations, incremental models and SCD2 snapshot",
-         ["dbt", "build", "--project-dir", "dbt"]),
+         ["dbt", "build", "--project-dir", "dbt"] +\n         (["--full-refresh"] if args.full_refresh else [])),
     ]
     start = time.monotonic()
     for name, cmd in stages:
