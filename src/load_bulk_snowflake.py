@@ -59,7 +59,7 @@ def load_bulk(silver_dir="data/silver_orders", customers_csv="data/customers.csv
                 cur.execute(f"PUT 'file://{file.as_posix()}' @RETAIL_SILVER_STAGE/current/ AUTO_COMPRESS=FALSE OVERWRITE=TRUE")
             cur.execute(f"PUT 'file://{customer_file.as_posix()}' @RETAIL_CUSTOMERS_STAGE/current/ AUTO_COMPRESS=TRUE OVERWRITE=TRUE")
 
-            cur.execute("""CREATE OR REPLACE TRANSIENT TABLE SILVER_ORDERS_LOAD (
+            cur.execute("""CREATE OR REPLACE TABLE SILVER_ORDERS_LOAD (
                 ORDER_ID VARCHAR(50), CUSTOMER_ID VARCHAR(50),
                 PRODUCT_ID VARCHAR(50), ORDER_DATE DATE, QUANTITY INTEGER,
                 UNIT_PRICE NUMBER(12,2), STATUS VARCHAR(20),
@@ -74,7 +74,7 @@ def load_bulk(silver_dir="data/silver_orders", customers_csv="data/customers.csv
             if order_count <= 0 or distinct_count != order_count:
                 raise RuntimeError(f"Silver load invalid: rows={order_count}, distinct IDs={distinct_count}")
 
-            cur.execute("""CREATE OR REPLACE TRANSIENT TABLE CUSTOMERS_LOAD (
+            cur.execute("""CREATE OR REPLACE TABLE CUSTOMERS_LOAD (
                 CUSTOMER_ID VARCHAR(50), CUSTOMER_NAME VARCHAR(200),
                 CITY VARCHAR(200), CUSTOMER_TIER VARCHAR(30))""")
             cur.execute("""COPY INTO CUSTOMERS_LOAD
@@ -87,18 +87,16 @@ def load_bulk(silver_dir="data/silver_orders", customers_csv="data/customers.csv
             if customer_count <= 0 or customer_count != distinct_customers:
                 raise RuntimeError("Customer load empty or contains duplicate IDs")
 
-            # SWAP makes each table replacement atomic. First run creates a
-            # production table by renaming the validated load table.
+            # Atomic replacement within each table (both loading and target
+            # are permanent Snowflake tables). Separate table swaps are not
+            # atomic as a pair, so use a maintenance window for shared data.
             for target in ("SILVER_ORDERS", "CUSTOMERS"):
                 staging = target + "_LOAD"
                 cur.execute(f"SHOW TABLES LIKE '{target}' IN SCHEMA RETAIL_PORTFOLIO.RAW")
                 exists = any(row[1].upper() == target for row in cur.fetchall())
                 if exists:
-                    # SWAP requires both tables to be of the same type. Legacy
-                    # SILVER_ORDERS is permanent, so use two renames on first upgrade.
-                    cur.execute(f"ALTER TABLE {target} RENAME TO {target}_BACKUP")
-                    cur.execute(f"ALTER TABLE {staging} RENAME TO {target}")
-                    cur.execute(f"DROP TABLE {target}_BACKUP")
+                    cur.execute(f"ALTER TABLE {target} SWAP WITH {staging}")
+                    cur.execute(f"DROP TABLE {staging}")
                 else:
                     cur.execute(f"ALTER TABLE {staging} RENAME TO {target}")
 
