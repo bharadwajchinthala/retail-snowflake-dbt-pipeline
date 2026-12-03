@@ -1,9 +1,14 @@
 version: 2
 models:
   - name: daily_sales
-    description: Daily completed-order gross sales from synthetic retail data.
+    description: Seven-day lookback incremental daily completed-order sales from PySpark Silver data.
     columns:
       - name: order_date
         data_tests: [not_null, unique]
       - name: gross_revenue
         data_tests: [not_null]
+  - name: stg_customers
+    description: Current synthetic customer attributes used by the SCD Type 2 snapshot.
+    columns:
+      - name: customer_id
+        data_tests: [not_null, unique]
