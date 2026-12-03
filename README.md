@@ -4,7 +4,7 @@
 
 **Python 3.11 · Faker · PySpark · Parquet · Snowflake (stage + COPY INTO) · dbt Core · SCD Type 2 · Airflow · GitHub Actions**
 
-> **Validation status:** Version 1.0 was verified end-to-end on **1,000 synthetic records**, 5/5 stages in **25.1s**, 8/8 dbt operations passed, and GitHub Actions passed. The **v2 bulk loader, incremental mart, customer history snapshot, and Airflow DAG are implemented but have NOT yet been tested against the user's live Snowflake account**. **Do not claim "1M rows processed" or a 3-minute runtime until a measured 1M-row run succeeds.**
+> **Validation status:** The upgraded v2 pipeline completed a local end-to-end **1,000-order / 5,000-customer** run: **5/5 stages in 101.2s**, **14/14 dbt operations** including 10 passing tests, incremental model initial creation and initial SCD2 snapshot. The Snowflake stage + `COPY INTO` path loaded both datasets. **Subsequent-run incremental MERGE behavior, SCD2 attribute change history, the optional Airflow DAG, and 1M-row processing remain unverified.** Do not claim a 1M-row benchmark or a 3-minute runtime without measuring it.
 
 ## Architecture
 
@@ -38,7 +38,7 @@ The order flow remains **CSV → PySpark → Parquet → Snowflake stage/COPY IN
 | **Orchestration** | Fail-fast CLI runner; optional manually triggered Airflow DAG in `dags/` |
 | **Testing / CI** | pytest, Spark test, dbt source/model tests and independent GitHub Actions unit tests |
 
-## Previously verified results (v1.0 only)
+## Verified results
 
 | Metric | Measured result |
 |---|---:|
@@ -50,7 +50,7 @@ The order flow remains **CSV → PySpark → Parquet → Snowflake stage/COPY IN
 | Original dbt execution | 2 models + 6 tests, passed |
 | Original GitHub Actions run | Passed |
 
-These are **historical v1.0 measurements**, not v2 benchmarks. All transactions are synthetic.
+These are **historical v1.0 measurements**. **New v2 small-batch measurement (December 2, 2026):** 1,000 Silver orders + 5,000 customers loaded via Snowflake stage/COPY INTO, 4 Python tests passed, 14/14 dbt operations passed (3 models, 1 snapshot, 10 tests), full local execution 101.2 seconds including browser authentication. These are not million-row benchmarks. All transactions are synthetic.
 
 ## Local setup
 
@@ -138,4 +138,4 @@ The example in [`dags/retail_batch_pipeline.py`](dags/retail_batch_pipeline.py) 
 - GitHub CI runs Python/PySpark unit tests; **live Snowflake ingestion and dbt validation must be performed manually**.
 - Never commit credentials, personal customer data or Snowflake tokens.
 
-**Status of v2:** implemented in source; awaits small-batch Snowflake verification and subsequent measured large-batch benchmark.
+**Status of v2:** small-batch Snowflake integration verified (December 2, 2026). Next: verify changed-customer SCD2 history and repeat-run incremental behavior; then attempt and measure a million-row benchmark.
