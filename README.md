@@ -1,6 +1,6 @@
 # Retail Data Engineering Pipeline
 
-[![Python and PySpark CI](https://github.com/bharadwajchinthala/enterprise-data-engineering-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/bharadwajchinthala/enterprise-data-engineering-pipeline/actions/workflows/ci.yml)
+[![Python and PySpark CI](https://github.com/bharadwajchinthala/retail-snowflake-dbt-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/bharadwajchinthala/retail-snowflake-dbt-pipeline/actions/workflows/ci.yml)
 
 **PySpark · Snowflake · dbt · Faker · pytest · GitHub Actions · Airflow DAG**
 
@@ -74,8 +74,8 @@ ORDER BY DBT_VALID_FROM;
 Requires Python 3.11, Java 17, Snowflake access, and a compatible dbt-Snowflake profile.
 
 ```bash
-git clone https://github.com/bharadwajchinthala/enterprise-data-engineering-pipeline.git
-cd enterprise-data-engineering-pipeline
+git clone https://github.com/bharadwajchinthala/retail-snowflake-dbt-pipeline.git
+cd retail-snowflake-dbt-pipeline
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
