@@ -38,6 +38,19 @@ The order flow remains **CSV → PySpark → Parquet → Snowflake stage/COPY IN
 | **Orchestration** | Fail-fast CLI runner; optional manually triggered Airflow DAG in `dags/` |
 | **Testing / CI** | pytest, Spark test, dbt source/model tests and independent GitHub Actions unit tests |
 
+## Snowflake post-run reconciliation (December 2, 2026)
+
+A follow-up query against the Silver table, dbt staging view, and daily sales mart returned:
+
+| Metric | Verified value |
+|---|---:|
+| Snowflake Silver orders | **1,000,000** |
+| dbt staging orders | **1,000,000** |
+| Completed orders | **600,436** |
+| Completed gross revenue | **$455,131,907.31** |
+
+These values come from the **synthetic one-million-order** dataset. Silver/staging counts agree. The completed-order and gross revenue metrics are aggregates from `DAILY_SALES`, not externally audited business financials.
+
 ## Measured 1,000,000-order benchmark (December 2, 2026)
 
 **Command:** `python -m src.run_pipeline --count 1000000 --customer-version 2 --full-refresh`
