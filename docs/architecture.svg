@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 470" role="img" aria-labelledby="title desc">
+<title id="title">Retail batch data pipeline architecture</title>
+<desc id="desc">Python and Faker generate orders and customers. Orders travel through PySpark, Parquet and Snowflake stages into Snowflake. dbt builds an incremental daily sales model and customer SCD Type 2 history. GitHub Actions runs separate automated tests. Airflow DAG is available but not deployed.</desc>
+<rect width="1160" height="470" rx="16" fill="#0d1423"/>
+<text x="40" y="47" fill="#f0f5ff" font-size="25" font-weight="700" font-family="Arial,sans-serif">Retail Orders • End-to-End Batch Architecture</text>
+<text x="40" y="76" fill="#9eb2cd" font-size="14" font-family="Arial,sans-serif">1,000,000 synthetic orders processed in 55.4 seconds • verified local run</text>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#8da3bf"/></marker></defs>
+<g font-family="Arial,sans-serif" text-anchor="middle">
+ <rect x="40" y="134" width="176" height="100" rx="12" fill="#183454" stroke="#499add"/>
+ <text x="128" y="168" font-size="19" fill="#fff" font-weight="700">Python + Faker</text><text x="128" y="191" font-size="13" fill="#cbdbef">Synthetic CSV orders</text><text x="128" y="210" font-size="13" fill="#cbdbef">+ customer profiles</text>
+ <rect x="266" y="134" width="176" height="100" rx="12" fill="#183454" stroke="#499add"/>
+ <text x="354" y="168" font-size="19" fill="#fff" font-weight="700">PySpark</text><text x="354" y="191" font-size="13" fill="#cbdbef">Validate • deduplicate</text><text x="354" y="210" font-size="13" fill="#cbdbef">Transform → Parquet</text>
+ <rect x="492" y="134" width="176" height="100" rx="12" fill="#193b46" stroke="#55b9b4"/>
+ <text x="580" y="168" font-size="19" fill="#fff" font-weight="700">Snowflake Stage</text><text x="580" y="191" font-size="13" fill="#c4e4e0">PUT local files</text><text x="580" y="210" font-size="13" fill="#c4e4e0">COPY INTO</text>
+ <rect x="718" y="134" width="176" height="100" rx="12" fill="#193b46" stroke="#55b9b4"/>
+ <text x="806" y="168" font-size="19" fill="#fff" font-weight="700">Snowflake RAW</text><text x="806" y="191" font-size="13" fill="#c4e4e0">SILVER_ORDERS</text><text x="806" y="210" font-size="13" fill="#c4e4e0">CUSTOMERS</text>
+ <rect x="944" y="106" width="180" height="110" rx="12" fill="#332b54" stroke="#9e86e8"/>
+ <text x="1034" y="135" font-size="19" fill="#fff" font-weight="700">dbt Analytics</text><text x="1034" y="159" font-size="13" fill="#ded5ff">Staging views</text><text x="1034" y="179" font-size="13" fill="#ded5ff">Daily sales MERGE</text><text x="1034" y="198" font-size="13" fill="#ded5ff">10 data tests</text>
+ <rect x="944" y="247" width="180" height="88" rx="12" fill="#332b54" stroke="#9e86e8"/>
+ <text x="1034" y="277" font-size="18" fill="#fff" font-weight="700">dbt Snapshot</text><text x="1034" y="300" font-size="13" fill="#ded5ff">Customer history</text><text x="1034" y="319" font-size="13" fill="#ded5ff">SCD Type 2</text>
+ <rect x="40" y="317" width="402" height="94" rx="12" fill="#202b40" stroke="#57718c"/>
+ <text x="241" y="348" font-size="18" fill="#f0f5ff" font-weight="700">GitHub Actions CI</text><text x="241" y="375" font-size="14" fill="#b6c7df">Automated Python and PySpark tests</text><text x="241" y="394" font-size="12" fill="#93a8c5">Runs separately from live Snowflake/dbt</text>
+ <rect x="492" y="317" width="402" height="94" rx="12" fill="#202b40" stroke="#57718c"/>
+ <text x="693" y="348" font-size="18" fill="#f0f5ff" font-weight="700">Orchestration</text><text x="693" y="375" font-size="14" fill="#b6c7df">5-stage CLI runner verified</text><text x="693" y="394" font-size="12" fill="#93a8c5">Optional Airflow DAG • not yet executed</text>
+</g>
+<g stroke="#8da3bf" stroke-width="2.5" marker-end="url(#arrow)" fill="none">
+<path d="M216 184H266"/><path d="M442 184H492"/><path d="M668 184H718"/><path d="M894 169L944 161"/><path d="M894 199L944 285"/>
+</g>
+<text x="40" y="450" fill="#91a7c3" font-size="12" font-family="Arial,sans-serif">Benchmarked on synthetic data • local batch execution • not production-scale CDC</text>
+</svg>
