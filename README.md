@@ -38,6 +38,23 @@ The order flow remains **CSV → PySpark → Parquet → Snowflake stage/COPY IN
 | **Orchestration** | Fail-fast CLI runner; optional manually triggered Airflow DAG in `dags/` |
 | **Testing / CI** | pytest, Spark test, dbt source/model tests and independent GitHub Actions unit tests |
 
+## Measured 100,000-order benchmark (December 2, 2026)
+
+A local run of `python -m src.run_pipeline --count 100000 --customer-version 2 --full-refresh` finished successfully, processing **100,000 synthetic orders** with **5,000 customer profiles**.
+
+| Metric | Observed result |
+|---|---:|
+| Full pipeline | 5/5 stages passed |
+| End-to-end elapsed time | **75.8 seconds** |
+| Synthetic data generation | 0.8 seconds |
+| Unit tests | 4 passed; 4.8-second stage |
+| PySpark Silver transformation | 100,000 rows; 4.7-second stage |
+| Snowflake stage + COPY INTO | 100,000 Silver orders and 5,000 profiles; 18.5-second stage |
+| dbt build | 3 models, 1 snapshot, 10 data tests; 14/14 passed; 47.0-second stage |
+| Customer snapshot changed rows | 0 (same customer version as previous run) |
+
+The observed runtime includes Snowflake browser authentication and local setup. This is a **synthetic data benchmark**, not a production throughput guarantee. A **1M-row run is not yet verified**.
+
 ## Verified results
 
 | Metric | Measured result |
@@ -138,4 +155,4 @@ The example in [`dags/retail_batch_pipeline.py`](dags/retail_batch_pipeline.py) 
 - GitHub CI runs Python/PySpark unit tests; **live Snowflake ingestion and dbt validation must be performed manually**.
 - Never commit credentials, personal customer data or Snowflake tokens.
 
-**Status of v2:** two consecutive small-batch pipeline executions passed (December 2, 2026). Second run: 5/5 stages in 44.9s, 14/14 dbt operations; dbt snapshot identified 250 changed customer profiles. Verified `CUST000020` has preserved historical `bronze` and current `platinum` SCD2 records. The incremental sales model also ran successfully on the second execution (8 rows affected), but changed-sales correctness has not been separately exercised. Million-order benchmark and Airflow execution remain unverified.
+**Status of v2:** two consecutive small-batch pipeline executions and a 100,000-order full-refresh benchmark passed (December 2, 2026). Second run: 5/5 stages in 44.9s, 14/14 dbt operations; dbt snapshot identified 250 changed customer profiles. Verified `CUST000020` has preserved historical `bronze` and current `platinum` SCD2 records. The incremental sales model also ran successfully on the second execution (8 rows affected), but changed-sales correctness has not been separately exercised. Million-order benchmark and Airflow execution remain unverified.
