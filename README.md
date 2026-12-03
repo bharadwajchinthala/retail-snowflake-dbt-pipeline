@@ -43,6 +43,8 @@ A manual Airflow run on **December 2, 2026** completed successfully in **54.25 s
 
 This is a verified **local Airflow standalone execution**, not a production deployment. The DAG defaults to 1,000 synthetic orders, independently of the prior one-million-order CLI benchmark.
 
+![Airflow DAG run showing five successful tasks](docs/airflow-dag-success.png)
+
 ## SCD Type 2 — Verified change history
 
 A repeat batch changed the customer tier for 250 of 5,000 synthetic customer profiles, and the later locally executed Airflow DAG restored the initial customer tier. The dbt snapshot preserved **three versions** for customer `CUST000020`:
@@ -52,6 +54,8 @@ A repeat batch changed the customer tier for 250 of 5,000 synthetic customer pro
 | `CUST000020` | `bronze` | Historical (initial profile) |
 | `CUST000020` | `platinum` | Historical (changed profile) |
 | `CUST000020` | `bronze` | Current; `DBT_VALID_TO` is NULL |
+
+![Snowflake customer SCD Type 2 version history query results](docs/snowflake-scd2-history.png)
 
 **Query used to verify the snapshot:**
 
