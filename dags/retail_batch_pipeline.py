@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from airflow import DAG
-from airflow.operators.bash import BashOperator
+from airflow.providers.standard.operators.bash import BashOperator
 
 ROOT = Path(os.environ.get("RETAIL_PROJECT_ROOT",
                            str(Path(__file__).resolve().parents[1]))).resolve()
