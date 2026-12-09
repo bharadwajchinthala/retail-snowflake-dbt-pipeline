@@ -1,9 +1,11 @@
+
 version: 2
+
 sources:
   - name: retail_silver
-    description: PySpark-cleaned retail orders and synthetic customer profiles loaded into Snowflake.
-    database: RETAIL_PORTFOLIO
-    schema: RAW
+    description: PySpark-cleaned retail orders and synthetic customer profiles loaded into Snowflake or BigQuery.
+    database: "{{ 'retail-data-engineering-gcp' if target.type == 'bigquery' else 'RETAIL_PORTFOLIO' }}"
+    schema: "{{ 'retail_raw' if target.type == 'bigquery' else 'RAW' }}"
     tables:
       - name: silver_orders
         columns:
@@ -11,6 +13,7 @@ sources:
             data_tests: [not_null, unique]
           - name: gross_amount
             data_tests: [not_null]
+
       - name: customers
         description: Current-state synthetic customer profiles. Versioned customer attributes feed dbt snapshots.
         columns:
