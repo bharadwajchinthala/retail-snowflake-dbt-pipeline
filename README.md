@@ -33,7 +33,7 @@ Built and benchmarked an end-to-end retail analytics batch pipeline, from synthe
 python -m src.run_pipeline --count 1000000 --customer-version 2 --full-refresh
 ```
 
-The 55.4-second measurement includes local execution and Snowflake authentication. It is a single measured synthetic workload, not a production SLA. The full-refresh benchmark rebuilt the incremental mart; an incremental changed-sales correctness scenario has not separately been benchmarked.
+The 55.4-second measurement includes local execution and Snowflake authentication. It is a single measured synthetic workload, not a production SLA. The full-refresh benchmark rebuilt the incremental mart; incremental changed-sales correctness has been verified separately on BigQuery; no separate performance benchmark is claimed.
 
 ## SCD Type 2 — Verified change history
 
@@ -60,14 +60,14 @@ ORDER BY DBT_VALID_FROM;
 - **Generation and transformation:** Seeded Python/Faker order and customer data; PySpark validation, deduplication, gross amount calculation, Parquet output.
 - **Bulk ingestion:** Snowflake internal stages, `PUT`, and `COPY INTO`, with row-count checks before swapping dedicated project tables.
 - **Analytics:** dbt staging views, `daily_sales` incremental `MERGE` with 7-day lookback, customer SCD Type 2 snapshot, and 10 data tests.
-- **Orchestration:** Verified five-stage local CLI runner; an Airflow DAG is implemented for the same stages but has not yet been executed.
+- **Orchestration:** Verified five-stage local CLI runner; the same stages are implemented in an Airflow DAG, which has also been executed locally.
 - **CI:** Python and PySpark unit tests run in GitHub Actions on push and pull requests. CI deliberately excludes the credentialed Snowflake run.
 
 ## Limitations
 
 - Synthetic data, not a production workload.
 - No source CDC or exactly-once ingestion.
-- Airflow DAG provided for local use; not yet demonstrated running or deployed.
+- Airflow DAG executed locally; not deployed to a managed production environment.
 
 ## Run locally
 
@@ -98,3 +98,89 @@ python -m src.run_pipeline --count 1000000 --full-refresh
 To demonstrate SCD Type 2, run with `--customer-version 1`, then execute a later batch with `--customer-version 2`. A full refresh is necessary when rewriting historical orders across the same original dates.
 
 **Project code:** [Python generator](src/generate_data.py) · [PySpark transformations](src/transform_orders.py) · [Snowflake bulk loader](src/load_bulk_snowflake.py) · [dbt incremental mart](dbt/models/marts/daily_sales.sql) · [SCD2 snapshot](dbt/snapshots/customer_history.sql) · [Airflow DAG](dags/retail_batch_pipeline.py) · [CI workflow](.github/workflows/ci.yml)
+
+
+---
+
+## Google Cloud extension — GCS + BigQuery + dbt
+
+**Validated December 8, 2026.**
+
+The original Snowflake retail pipeline was extended to Google Cloud while
+preserving the Snowflake dbt target. The GCP path uses Google Cloud Storage
+for source files, BigQuery for analytics storage and computation, and dbt
+for staging models, incremental sales aggregation, and customer snapshots.
+
+### GCP architecture
+
+```text
+Synthetic retail data
+    |
+Python / PySpark -> cleaned Parquet and customer CSV
+    |
+Google Cloud Storage (US-CENTRAL1)
+    |
+BigQuery retail_raw
+    |-- silver_orders
+    |-- customers
+    |
+dbt target: bigquery_dev
+    |-- staging views
+    |-- partitioned daily_sales incremental mart
+    |-- customer_history SCD Type 2 snapshot
+    |
+Validation against Snowflake dbt target: dev
+```
+
+### Verified GCP results
+
+| Check | Verified result |
+|---|---|
+| Silver orders | 1,000 |
+| Customer profiles | 5,000 |
+| Completed orders | 554 |
+| Completed gross revenue | $392,826.90 |
+| Snowflake–BigQuery daily comparison | 90/90 days matched exactly |
+| BigQuery dbt data tests | 10/10 passed |
+| Incremental MERGE correction | $100 source change propagated and reversed |
+| SCD Type 2 snapshot | Customer bronze-to-platinum history verified |
+| Gold table partitioning | Daily partition on `order_date` |
+| Filtered-query dry-run estimate before partitioning | 2,160 bytes |
+| Filtered-query dry-run estimate after partitioning | 744 bytes |
+
+For the tested date-filtered query, partitioning reduced **estimated bytes
+processed by 65.6%** (1,416 bytes). These are BigQuery dry-run estimates,
+not measured runtime or dollar savings.
+
+The controlled incremental test changed one synthetic order's gross amount,
+confirmed the corresponding Gold daily revenue increased by $100, then
+restored the source and reran the incremental MERGE. Revenue returned to
+$4,485.95 for March 31, 2026, across six completed orders.
+
+The customer snapshot test changed one synthetic customer from `bronze`
+to `platinum`, retaining the previous tier as a historical version.
+The BigQuery customer source therefore differs intentionally from the
+original Snowflake customer source for that record.
+
+### Run dbt against BigQuery
+
+Requires an existing Google Cloud project, regional GCS bucket, BigQuery
+source datasets and tables, installed dbt BigQuery adapter, authenticated
+Google Cloud Application Default Credentials, and a locally configured
+`retail_analytics` profile with the `bigquery_dev` target.
+
+From the repository's `dbt/` directory:
+
+```bash
+dbt debug --target bigquery_dev
+dbt run --target bigquery_dev
+dbt snapshot --target bigquery_dev
+dbt test --target bigquery_dev
+```
+
+Snowflake remains accessible through `--target dev`.
+
+**Scope:** The GCP validation used 1,000 synthetic orders. The separate
+1,000,000-order benchmark above was conducted with Snowflake, not BigQuery.
+Cloud provisioning and source-file loading were performed manually;
+they are not yet fully automated in the repository.
