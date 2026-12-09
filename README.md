@@ -2,7 +2,7 @@
 
 [![Python and PySpark CI](https://github.com/bharadwajchinthala/retail-snowflake-dbt-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/bharadwajchinthala/retail-snowflake-dbt-pipeline/actions/workflows/ci.yml)
 
-**PySpark · Snowflake · dbt · Faker · pytest · GitHub Actions · Airflow DAG**
+**Python · PySpark · Snowflake · Google Cloud Storage · BigQuery · dbt · Faker · pytest · GitHub Actions · Airflow DAG**
 
 Built and benchmarked an end-to-end retail analytics batch pipeline, from synthetic orders to Snowflake models with data-quality checks. The project includes a dbt incremental sales model, SCD Type 2 customer history, CI tests, and a locally verified Airflow DAG.
 
@@ -114,6 +114,30 @@ To demonstrate SCD Type 2, run with `--customer-version 1`, then execute a later
 
 ---
 
+## BigQuery 100K-order optimization benchmark
+
+**Validated December 8, 2026.** Tested 100,000 synthetic orders covering January 1 through March 31, 2026 in three separate BigQuery benchmark tables:
+
+- `retail_raw.silver_orders_100k` — unpartitioned baseline
+- `retail_raw.silver_orders_100k_partitioned` — partitioned daily by `order_date`
+- `retail_raw.silver_orders_100k_clustered` — partitioned by `order_date` and clustered by `customer_id`
+
+**Identical date-filtered completed-sales query (March 15, 2026):**
+
+| Check | Unpartitioned | Date-partitioned |
+|---|---:|---:|
+| BigQuery dry-run estimated bytes processed | 3,479,899 | 39,645 |
+| Completed orders returned | 706 | 706 |
+| Completed gross revenue | $533,920.54 | $533,920.54 |
+
+**Result:** 98.86% fewer **dry-run estimated bytes processed** with date partitioning. This is not a measured runtime improvement or an actual dollar-cost reduction. Both table configurations returned identical business results.
+
+**Clustering check:** A customer-and-date-filtered query returned 1 order and $375.55 from each of the partition-only and partitioned-plus-clustered tables. Uncached BigQuery query jobs each reported **41,004 actual bytes processed** and **10,485,760 bytes billed**. Customer clustering was configured and verified, but **no additional scan reduction was observed** for this small per-day workload.
+
+These 100K benchmark tables are distinct from the original 1,000-order Snowflake–BigQuery daily-parity test and the separate 1M-order Snowflake-only batch benchmark.
+
+**Google Cloud billing:** Not yet finalized / not independently verified in the billing console. No actual cost amount is claimed; a $1 budget alert is not a spending cap.
+
 ## Google Cloud extension — GCS + BigQuery + dbt
 
 **Validated December 8, 2026.**
@@ -125,23 +149,19 @@ for staging models, incremental sales aggregation, and customer snapshots.
 
 ### GCP architecture
 
-```text
-Synthetic retail data
-    |
-Python / PySpark -> cleaned Parquet and customer CSV
-    |
-Google Cloud Storage (US-CENTRAL1)
-    |
-BigQuery retail_raw
-    |-- silver_orders
-    |-- customers
-    |
-dbt target: bigquery_dev
-    |-- staging views
-    |-- partitioned daily_sales incremental mart
-    |-- customer_history SCD Type 2 snapshot
-    |
-Validation against Snowflake dbt target: dev
+```mermaid
+flowchart TD
+    A["Synthetic orders and customers"] --> B["Python generator"]
+    B --> C["PySpark Silver transformation"]
+    C --> D["Parquet orders and customer CSV"]
+    D --> E["Google Cloud Storage (us-central1)"]
+    E --> F["BigQuery retail_raw: silver_orders and customers"]
+    F --> G["dbt bigquery_dev: staging views"]
+    G --> H["Partitioned daily_sales incremental MERGE"]
+    G --> I["Customer SCD Type 2 snapshot"]
+    H --> J["Sales parity checks vs Snowflake dev"]
+    K["Snowflake RAW (separate load path)"] --> L["dbt Snowflake dev"]
+    L --> J
 ```
 
 ### Verified GCP results
