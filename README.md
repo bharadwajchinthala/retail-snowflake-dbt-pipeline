@@ -4,7 +4,7 @@
 
 **PySpark · Snowflake · dbt · Faker · pytest · GitHub Actions · Airflow DAG**
 
-Built and benchmarked an end-to-end retail analytics batch pipeline, from synthetic orders to Snowflake models with data-quality checks. The project includes a dbt incremental sales model, SCD Type 2 customer history, CI tests, and an optional Airflow DAG.
+Built and benchmarked an end-to-end retail analytics batch pipeline, from synthetic orders to Snowflake models with data-quality checks. The project includes a dbt incremental sales model, SCD Type 2 customer history, CI tests, and a locally verified Airflow DAG.
 
 ## Architecture
 
@@ -35,14 +35,27 @@ python -m src.run_pipeline --count 1000000 --customer-version 2 --full-refresh
 
 The 55.4-second measurement includes local execution and Snowflake authentication. It is a single measured synthetic workload, not a production SLA. The full-refresh benchmark rebuilt the incremental mart; incremental changed-sales correctness has been verified separately on BigQuery; no separate performance benchmark is claimed.
 
+## Airflow orchestration — Verified local DAG run
+
+A manual Airflow run on **December 2, 2026** completed successfully in **54.25 seconds**, with **5/5 green tasks** and **0 failures**:
+
+`generate_data` → `unit_tests` → `spark_transform` → `snowflake_copy_into` → `dbt_build`.
+
+This is a verified **local Airflow standalone execution**, not a production deployment. The DAG defaults to 1,000 synthetic orders, independently of the prior one-million-order CLI benchmark.
+
+![Airflow DAG run showing five successful tasks](docs/airflow-dag-success.png)
+
 ## SCD Type 2 — Verified change history
 
-A second, independent batch run modified customer tier for 250 of 5,000 Faker-generated customer profiles. The dbt snapshot preserved historical tiers and wrote current versions. For example:
+A repeat batch changed the customer tier for 250 of 5,000 synthetic customer profiles, and the later locally executed Airflow DAG restored the initial customer tier. The dbt snapshot preserved **three versions** for customer `CUST000020`:
 
 | Customer | Tier | Record state |
 |---|---|---|
-| `CUST000020` | `bronze` | Historical; `DBT_VALID_TO` populated |
-| `CUST000020` | `platinum` | Current; `DBT_VALID_TO` is NULL |
+| `CUST000020` | `bronze` | Historical (initial profile) |
+| `CUST000020` | `platinum` | Historical (changed profile) |
+| `CUST000020` | `bronze` | Current; `DBT_VALID_TO` is NULL |
+
+![Snowflake customer SCD Type 2 version history query results](docs/snowflake-scd2-history.png)
 
 **Query used to verify the snapshot:**
 
@@ -53,21 +66,20 @@ WHERE CUSTOMER_ID = 'CUST000020'
 ORDER BY DBT_VALID_FROM;
 ```
 
-*An actual Snowflake worksheet screenshot will be added here after capture; the table above records the verified query output. This project does not substitute a mock screenshot for a real query result.*
 
 ## Implementation
 
 - **Generation and transformation:** Seeded Python/Faker order and customer data; PySpark validation, deduplication, gross amount calculation, Parquet output.
 - **Bulk ingestion:** Snowflake internal stages, `PUT`, and `COPY INTO`, with row-count checks before swapping dedicated project tables.
 - **Analytics:** dbt staging views, `daily_sales` incremental `MERGE` with 7-day lookback, customer SCD Type 2 snapshot, and 10 data tests.
-- **Orchestration:** Verified five-stage local CLI runner; the same stages are implemented in an Airflow DAG, which has also been executed locally.
+- **Orchestration:** Verified five-stage CLI runner and an Apache Airflow DAG executed locally with **5/5 successful tasks** in **54.25 seconds** (manual trigger; December 2, 2026).
 - **CI:** Python and PySpark unit tests run in GitHub Actions on push and pull requests. CI deliberately excludes the credentialed Snowflake run.
 
 ## Limitations
 
 - Synthetic data, not a production workload.
 - No source CDC or exactly-once ingestion.
-- Airflow DAG executed locally; not deployed to a managed production environment.
+- Airflow DAG demonstrated locally, not deployed.
 
 ## Run locally
 
